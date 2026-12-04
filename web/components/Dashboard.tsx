@@ -24,24 +24,36 @@ export function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const q = filter === "all" ? "" : `?status=${filter}`;
-      const [list, s] = await Promise.all([
-        api<{ applications: Application[] }>(`/applications${q}`),
-        api<Stats>("/applications/stats"),
-      ]);
-      setApps(list.applications); setStats(s);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) router.push("/login");
-      else setError("Could not load your applications");
-    }
-  }, [filter, router]);
+  // Fetch the list and the counts together. Returns data; the caller decides what to do with it.
+  const fetchData = useCallback(async () => {
+    const q = filter === "all" ? "" : `?status=${filter}`;
+    const [list, s] = await Promise.all([
+      api<{ applications: Application[] }>(`/applications${q}`),
+      api<Stats>("/applications/stats"),
+    ]);
+    return { apps: list.applications, stats: s };
+  }, [filter]);
+
+  const handleError = useCallback((e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) router.push("/login");
+    else setError("Could not load your applications");
+  }, [router]);
+
+  const load = useCallback(() =>
+    fetchData().then((d) => { setApps(d.apps); setStats(d.stats); }).catch(handleError),
+  [fetchData, handleError]);
 
   useEffect(() => {
     api<{ user: User }>("/auth/me").then((r) => setUser(r.user)).catch(() => router.push("/login"));
   }, [router]);
-  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    let active = true; // ignore a late response if the filter changed meanwhile
+    fetchData()
+      .then((d) => { if (active) { setApps(d.apps); setStats(d.stats); } })
+      .catch(handleError);
+    return () => { active = false; };
+  }, [fetchData, handleError]);
 
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
