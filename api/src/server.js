@@ -11,6 +11,6 @@ export const app = createApp({
   ready: () => connect(env.mongoUri),
   health: async () => ({
     db: mongoose.connection.readyState === 1 ? "up" : "down",
-    env: { MONGODB_URI: Boolean(env.mongoUri), JWT_SECRET: Boolean(env.jwtSecret) },
+    env: { MONGODB_URI: Boolean(env.mongoUri), JWT_SECRET: env.jwtSecretIsSet },
   }),
 });
